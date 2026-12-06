@@ -17,9 +17,9 @@ class RoxanRAG {
     this.topK = Number(process.env.RAG_TOP_K || 3);
     this.maxContextChars = Number(process.env.RAG_MAX_CONTEXT_CHARS || 4000);
     this.minScore = Number(process.env.RAG_MIN_SCORE || 0.15);
-    this.strongScore = Number(process.env.RAG_STRONG_SCORE || 0.5);
-    this.minKeywordCoverage = Number(process.env.RAG_MIN_KEYWORD_COVERAGE || 0.5);
-    this.minKeywordMatches = Number(process.env.RAG_MIN_KEYWORD_MATCHES || 2);
+    this.strongScore = Number(process.env.RAG_STRONG_SCORE || 0.3);
+    this.minKeywordCoverage = Number(process.env.RAG_MIN_KEYWORD_COVERAGE || 0.1);
+    this.minKeywordMatches = Number(process.env.RAG_MIN_KEYWORD_MATCHES || 1);
 
     this.initialized = false;
   }
