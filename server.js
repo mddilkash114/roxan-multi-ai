@@ -4,16 +4,12 @@ const path = require("path");
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
-const axios = require("axios");
-const { Server } = require("socket.io");
 const multer = require("multer");
 
 const { CanvasFactory } = require("pdf-parse/worker");
 const { PDFParse } = require("pdf-parse");
 
 const mammoth = require("mammoth");
-const mailer = require("./mailer");
-const setupSocket = require("./socket");
 const createAIRouter = require("./aiRouter");
 
 const providers = require("./config");
@@ -24,20 +20,12 @@ const rag = require("./rag");
 const nlp = require("./nlp");
 
 const app = express();
-
 const server = http.createServer(app);
 
 server.timeout = 0;
 server.requestTimeout = 0;
 server.keepAliveTimeout = 120000;
 server.headersTimeout = 125000;
-
-const io = new Server(server, {
-  cors: {
-    origin: true,
-    credentials: true
-  }
-});
 
 const PORT = Number(process.env.PORT || 5000);
 const MAX_CHARS = Number(process.env.MAX_MESSAGE_CHARS || 12000);
@@ -215,41 +203,6 @@ function configured(provider) {
   );
 }
 
-function modelFor(name, requested) {
-  const provider = providers[name];
-
-  if (!provider) {
-    return null;
-  }
-
-  if (
-    requested &&
-    Array.isArray(provider.models) &&
-    provider.models.includes(requested)
-  ) {
-    return requested;
-  }
-
-  return provider.model || provider.models?.[0] || null;
-}
-
-function openAIHeaders(provider) {
-  return {
-    Authorization: `Bearer ${provider.key}`,
-    "Content-Type": "application/json",
-    "HTTP-Referer": `http://localhost:${PORT}`,
-    "X-Title": "Roxan"
-  };
-}
-
-function extractGoogle(data) {
-  return (
-    data?.candidates?.[0]?.content?.parts
-      ?.map(item => item.text || "")
-      .join("") || ""
-  );
-}
-
 function getBrainUsage() {
   if (typeof aiBrain.getUsageStats === "function") {
     return aiBrain.getUsageStats();
@@ -347,6 +300,72 @@ const aiRouter = createAIRouter({
   getDateAnswer,
   normalizeRagSources,
   dedupeSources
+});
+
+app.post("/api/chat/stream", async (req, res) => {
+  try {
+    const { text, provider, model, conversationId, attachment } = req.body;
+    const ownerId = String(req.user.id);
+
+    res.setHeader("Content-Type", "text/event-stream");
+    res.setHeader("Cache-Control", "no-cache");
+    res.setHeader("Connection", "keep-alive");
+
+    let currentConversationId = conversationId;
+
+    if (!currentConversationId) {
+      const conversation = await db.createConversation({
+        ownerId,
+        title: String(text || "New Chat").slice(0, 60),
+        provider,
+        model
+      });
+      currentConversationId = String(conversation._id);
+      res.write(`data: ${JSON.stringify({ type: 'conversationCreated', conversationId: currentConversationId })}\n\n`);
+    }
+
+    if (db.isEnabled()) {
+      await db.appendMessage({
+        ownerId,
+        conversationId: currentConversationId,
+        role: "user",
+        content: text || "[Attachment]",
+        attachmentName: attachment?.name
+      });
+    }
+
+    const result = await aiRouter.smartRoute({
+      ownerId,
+      conversationId: currentConversationId,
+      text,
+      primary: provider || "auto",
+      model,
+      preference: "auto",
+      fallback: true,
+      attachment,
+      onChunk: (chunk) => {
+        res.write(`data: ${JSON.stringify({ type: 'chunk', text: chunk })}\n\n`);
+      }
+    });
+
+    if (db.isEnabled()) {
+      await db.appendMessage({
+        ownerId,
+        conversationId: currentConversationId,
+        role: "assistant",
+        content: String(result.answer || ""),
+        provider: result.name,
+        model: result.model
+      });
+    }
+
+    res.write(`data: ${JSON.stringify({ type: 'done', provider: result.name, model: result.model })}\n\n`);
+    res.end();
+  } catch (error) {
+    console.error("Stream error:", error);
+    res.write(`data: ${JSON.stringify({ type: 'error', message: error.message })}\n\n`);
+    res.end();
+  }
 });
 
 app.get("/api/health", async (req, res) => {
@@ -843,16 +862,6 @@ app.get("/api/rag/stats", async (req, res) => {
       error: "Could not load RAG stats"
     });
   }
-});
-
-setupSocket(io, {
-  db,
-  auth,
-  rag,
-  smartRoute: aiRouter.smartRoute,
-  normalizeAttachment,
-  getAttachmentText,
-  isRagReady: () => ragReady
 });
 
 (async () => {
