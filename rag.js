@@ -1,11 +1,9 @@
-
-const { MongoClient, ObjectId } = require("mongodb");
+const { ObjectId } = require("mongodb");
 const axios = require("axios");
+const db = require("./db");
 
 class RoxanRAG {
   constructor() {
-    this.client = null;
-    this.db = null;
     this.documents = null;
     this.embeddings = null;
 
@@ -34,21 +32,15 @@ class RoxanRAG {
 
     if (this.initialized) return true;
 
-    const uri = process.env.MONGODB_URI;
-
-    if (!uri) {
-      console.warn("RAG disabled: MONGODB_URI missing");
-      this.enabled = false;
-      return false;
-    }
-
     try {
-      this.client = new MongoClient(uri);
-      await this.client.connect();
+      const client = await db.connectDatabase();
+      if (!client) {
+          throw new Error("Main DB connection failed");
+      }
 
-      this.db = this.client.db(process.env.MONGODB_DB_NAME || "roxan");
-      this.documents = this.db.collection("rag_documents");
-      this.embeddings = this.db.collection("rag_embeddings");
+      const database = db.getDatabase();
+      this.documents = database.collection("rag_documents");
+      this.embeddings = database.collection("rag_embeddings");
 
       await this.documents.createIndex({ ownerId: 1, createdAt: -1 });
       await this.embeddings.createIndex({ ownerId: 1, documentId: 1 });
@@ -582,15 +574,10 @@ class RoxanRAG {
   }
 
   async close() {
-    if (this.client) {
-      await this.client.close();
-      this.initialized = false;
-      this.client = null;
-      this.db = null;
-      this.documents = null;
-      this.embeddings = null;
-      console.log("RAG closed");
-    }
+    this.initialized = false;
+    this.documents = null;
+    this.embeddings = null;
+    console.log("RAG closed");
   }
 }
 
