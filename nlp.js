@@ -5,6 +5,8 @@ class RoxanNLP {
     this.manager = new NlpManager({
       languages: ["en"],
       forceNER: true,
+      autoSave: false,
+      autoLoad: false,
       nlu: {
         log: false
       }
