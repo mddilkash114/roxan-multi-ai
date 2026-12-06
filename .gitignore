@@ -19,9 +19,6 @@ Thumbs.db
 .vscode/
 .idea/
 
-# Model files (large)
-*.nlp
-
 # Backups
 *.backup
 
