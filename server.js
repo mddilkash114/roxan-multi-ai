@@ -64,7 +64,6 @@ async function initializeAI() {
   try {
     if (process.env.RAG_ENABLED === "true") {
       ragReady = await rag.initialize();
-
       console.log(`RAG ${ragReady ? "ready" : "disabled"}`);
     } else {
       console.log("RAG disabled");
@@ -79,7 +78,6 @@ async function extractPdfText(buffer) {
 
   try {
     const result = await parser.getText();
-
     return result.text || "";
   } finally {
     await parser.destroy();
@@ -105,7 +103,6 @@ function getAttachmentText(attachment) {
         if (typeof item === "string") {
           return item;
         }
-
         return item?.text || item?.str || "";
       })
       .filter(Boolean)
@@ -116,11 +113,9 @@ function getAttachmentText(attachment) {
     if (typeof attachment.text.text === "string") {
       return attachment.text.text;
     }
-
     if (typeof attachment.text.content === "string") {
       return attachment.text.content;
     }
-
     return JSON.stringify(attachment.text, null, 2);
   }
 
@@ -179,6 +174,7 @@ app.use(
       "/health",
       "/auth/register",
       "/auth/login",
+      "/auth/verify-email",
       "/models"
     ];
 
@@ -196,7 +192,6 @@ app.use(
         }
 
         req.user = user || { id: "anonymous" };
-
         next();
       })
       .catch(() => {
@@ -350,6 +345,7 @@ const aiRouter = createAIRouter({
   normalizeRagSources,
   dedupeSources
 });
+
 app.get("/api/health", (req, res) => {
   try {
     const brainStatus = aiBrain.getProviderStatus();
@@ -402,35 +398,36 @@ app.get("/api/models", (req, res) => {
 
   res.json(modelList);
 });
+
 app.post("/api/auth/register", async (req, res) => {
-    try {
-        const user = await auth.register(req.body);
-        res.json({
-            user,
-            verificationRequired: true,
-            emailSent: user.emailSent,
-            message: "Account created. Please check your email and click the verification link to activate your account."
-        });
-    } catch (error) {
-        res.status(400).json({
-            error: error.message
-        });
-    }
+  try {
+    const user = await auth.register(req.body);
+    res.json({
+      user,
+      verificationRequired: true,
+      emailSent: user.emailSent,
+      message: "Account created. Please check your email and click the verification link to activate your account."
+    });
+  } catch (error) {
+    res.status(400).json({
+      error: error.message
+    });
+  }
 });
 
 app.post("/api/auth/verify-email", async (req, res) => {
-    try {
-        const user = await auth.verifyEmail({ token: req.body?.token });
-        res.json({
-            user,
-            token: auth.createSession(user),
-            verified: true
-        });
-    } catch (error) {
-        res.status(400).json({
-            error: error.message
-        });
-    }
+  try {
+    const user = await auth.verifyEmail({ token: req.body?.token });
+    res.json({
+      user,
+      token: auth.createSession(user),
+      verified: true
+    });
+  } catch (error) {
+    res.status(400).json({
+      error: error.message
+    });
+  }
 });
 
 app.post("/api/auth/login", async (req, res) => {
@@ -455,38 +452,33 @@ app.get("/api/auth/me", (req, res) => {
 });
 
 app.get("/api/conversations", async (req, res) => {
-    try {
-        const ownerId = String(req.user.id);
+  try {
+    const ownerId = String(req.user.id);
 
-        const search =
-            typeof req.query.search === "string"
-                ? req.query.search.trim()
-                : "";
+    const search =
+      typeof req.query.search === "string"
+        ? req.query.search.trim()
+        : "";
 
-        const conversations =
-            await db.listConversations({
-                ownerId,
-                query: search,
-                includeArchived:
-                    req.query.archived === "true"
-            });
+    const conversations = await db.listConversations({
+      ownerId,
+      query: search,
+      includeArchived: req.query.archived === "true"
+    });
 
-        res.json(
-            Array.isArray(conversations)
-                ? conversations
-                : []
-        );
-    } catch (error) {
-        console.error(
-            "GET /api/conversations failed:",
-            error
-        );
-
-        res.status(500).json({
-            error: "Could not load conversations."
-        });
-    }
+    res.json(
+      Array.isArray(conversations)
+        ? conversations
+        : []
+    );
+  } catch (error) {
+    console.error("GET /api/conversations failed:", error);
+    res.status(500).json({
+      error: "Could not load conversations."
+    });
+  }
 });
+
 app.post("/api/conversations", async (req, res) => {
   try {
     const conversation = await db.createConversation({
@@ -599,7 +591,6 @@ app.post(
         const result = await mammoth.extractRawText({
           buffer: file.buffer
         });
-
         text = result.value;
       } else if (
         file.mimetype &&
@@ -609,14 +600,11 @@ app.post(
           name: file.originalname,
           type: file.mimetype,
           kind: "image",
-          data: `data:${file.mimetype};base64,${file.buffer.toString(
-            "base64"
-          )}`
+          data: `data:${file.mimetype};base64,${file.buffer.toString("base64")}`
         });
       } else {
         return res.status(400).json({
-          error:
-            "Supported files: images, PDF, DOCX, TXT, CSV, MD, JSON"
+          error: "Supported files: images, PDF, DOCX, TXT, CSV, MD, JSON"
         });
       }
 
@@ -641,9 +629,7 @@ app.post(
       console.error("Attachment parsing error:", error);
 
       return res.status(400).json({
-        error: `Could not read file: ${
-          error.message || "Unknown file parsing error"
-        }`
+        error: `Could not read file: ${error.message || "Unknown file parsing error"}`
       });
     }
   }
@@ -669,7 +655,6 @@ app.post("/api/nlp/analyze", async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error("NLP analyze error:", error);
-
     res.status(500).json({
       error: "NLP analysis failed"
     });
@@ -709,7 +694,6 @@ app.post("/api/rag/ingest", async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error("RAG ingest error:", error);
-
     res.status(500).json({
       error: "Document ingestion failed"
     });
@@ -724,11 +708,7 @@ app.post("/api/rag/search", async (req, res) => {
       });
     }
 
-    const {
-      query,
-      topK = 5,
-      documentId = null
-    } = req.body || {};
+    const { query, topK = 5, documentId = null } = req.body || {};
 
     if (!query || !String(query).trim()) {
       return res.status(400).json({
@@ -746,7 +726,6 @@ app.post("/api/rag/search", async (req, res) => {
     res.json({ results });
   } catch (error) {
     console.error("RAG search error:", error);
-
     res.status(500).json({
       error: "RAG search failed"
     });
@@ -761,11 +740,7 @@ app.post("/api/rag/context", async (req, res) => {
       });
     }
 
-    const {
-      query,
-      topK = 5,
-      documentId = null
-    } = req.body || {};
+    const { query, topK = 5, documentId = null } = req.body || {};
 
     if (!query || !String(query).trim()) {
       return res.status(400).json({
@@ -783,12 +758,12 @@ app.post("/api/rag/context", async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error("RAG context error:", error);
-
     res.status(500).json({
       error: "Context building failed"
     });
   }
 });
+
 app.get("/api/rag/documents", async (req, res) => {
   try {
     if (!ragReady) {
@@ -800,7 +775,6 @@ app.get("/api/rag/documents", async (req, res) => {
     res.json(documents);
   } catch (error) {
     console.error("RAG document list error:", error);
-
     res.status(500).json({
       error: "Could not load documents"
     });
@@ -823,7 +797,6 @@ app.delete("/api/rag/documents/:id", async (req, res) => {
     res.json(result);
   } catch (error) {
     console.error("RAG document delete error:", error);
-
     res.status(500).json({
       error: "Could not delete document"
     });
@@ -844,7 +817,6 @@ app.get("/api/rag/stats", async (req, res) => {
     res.json(stats);
   } catch (error) {
     console.error("RAG stats error:", error);
-
     res.status(500).json({
       error: "Could not load RAG stats"
     });
@@ -858,15 +830,12 @@ setupSocket(io, {
   smartRoute: aiRouter.smartRoute,
   normalizeAttachment,
   getAttachmentText,
-
   isRagReady: () => ragReady
 });
 
 (async () => {
   try {
     await db.connectDatabase();
-
-    
   } catch (error) {
     console.error("MongoDB:", error.message);
   }
@@ -898,16 +867,19 @@ setupSocket(io, {
     console.error("AI Brain initialization error:", error.message);
   }
 
-  server.listen(PORT, () => {
-    console.log(`Roxan running at http://localhost:${PORT}`);
-  });
+  if (process.env.NODE_ENV !== 'production' && !process.env.VERCEL) {
+    server.listen(PORT, () => {
+      console.log(`Roxan running at http://localhost:${PORT}`);
+    });
+  }
 })();
+
+module.exports = app;
 
 process.on("SIGINT", async () => {
   try {
     await db.closeDatabase();
   } catch {}
-
   process.exit(0);
 });
 
@@ -915,6 +887,5 @@ process.on("SIGTERM", async () => {
   try {
     await db.closeDatabase();
   } catch {}
-
   process.exit(0);
 });
