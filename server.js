@@ -7,7 +7,10 @@ const cors = require("cors");
 const axios = require("axios");
 const { Server } = require("socket.io");
 const multer = require("multer");
+
+const { CanvasFactory } = require("pdf-parse/worker");
 const { PDFParse } = require("pdf-parse");
+
 const mammoth = require("mammoth");
 const mailer = require("./mailer");
 const setupSocket = require("./socket");
@@ -74,7 +77,7 @@ async function initializeAI() {
 }
 
 async function extractPdfText(buffer) {
-  const parser = new PDFParse({ data: buffer });
+  const parser = new PDFParse({ data: buffer, CanvasFactory });
 
   try {
     const result = await parser.getText();
