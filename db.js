@@ -17,8 +17,14 @@ async function connectDatabase() {
 
   try {
     const client = new MongoClient(uri, {
-      maxPoolSize: 10,
-      serverSelectionTimeoutMS: 15000
+      maxPoolSize: 5,
+      minPoolSize: 0,
+      maxIdleTimeMS: 60000,
+      serverSelectionTimeoutMS: 30000,
+      connectTimeoutMS: 30000,
+      socketTimeoutMS: 45000,
+      retryReads: true,
+      retryWrites: true
     });
 
     await client.connect();
