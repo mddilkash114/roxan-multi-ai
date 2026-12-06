@@ -95,7 +95,7 @@ async function handleAuthSubmit(event) {
             authMode.textContent = "Create an account";
 
             setAuthMessage(
-                "✅ Account created! Please check your email and click the verification link to activate your account.",
+                "Account created! Please check your email and click the verification link to activate your account.",
                 false
             );
 
@@ -186,7 +186,7 @@ async function checkAuthStatus() {
             if (response?.token) {
                 localStorage.setItem("roxanToken", response.token);
                 window.history.replaceState({}, "", "/");
-                setAuthMessage("✅ Email verified! Signing you in...", false);
+                setAuthMessage("Email verified! Signing you in...", false);
 
                 setTimeout(async () => {
                     await startApp();
