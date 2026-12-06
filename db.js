@@ -1,12 +1,11 @@
 const { MongoClient, ObjectId } = require("mongodb");
 
-let client = null;
-let database = null;
-let connected = false;
+let cachedClient = global.mongoClient;
+let cachedDb = global.mongoDb;
 
 async function connectDatabase() {
-  if (client && connected) {
-    return client;
+  if (cachedClient && cachedDb) {
+    return cachedClient;
   }
 
   const uri = process.env.MONGODB_URI;
@@ -17,61 +16,61 @@ async function connectDatabase() {
   }
 
   try {
-    client = new MongoClient(uri, {
+    const client = new MongoClient(uri, {
       maxPoolSize: 10,
-      minPoolSize: 2,
-      serverSelectionTimeoutMS: 5000
+      serverSelectionTimeoutMS: 15000
     });
 
     await client.connect();
 
-    database = client.db(
+    const database = client.db(
       process.env.MONGODB_DB_NAME || "roxan"
     );
 
     await database.command({ ping: 1 });
 
-    connected = true;
+    global.mongoClient = client;
+    global.mongoDb = database;
+
+    cachedClient = client;
+    cachedDb = database;
 
     console.log("MongoDB connected");
 
     return client;
   } catch (error) {
-    console.error(
-      "MongoDB connection failed:",
-      error.message
-    );
+    console.error("MongoDB connection failed:", error.message);
 
-    client = null;
-    database = null;
-    connected = false;
+    cachedClient = null;
+    cachedDb = null;
 
     return null;
   }
 }
 
 async function closeDatabase() {
-  if (client) {
+  if (cachedClient) {
     try {
-      await client.close();
+      await cachedClient.close();
     } catch {}
 
-    client = null;
-    database = null;
-    connected = false;
+    global.mongoClient = null;
+    global.mongoDb = null;
+    cachedClient = null;
+    cachedDb = null;
   }
 }
 
 function isEnabled() {
-  return connected && database !== null;
+  return cachedDb !== null && cachedDb !== undefined;
 }
 
 function getDatabase() {
-  return database;
+  return cachedDb;
 }
 
 function getClient() {
-  return client;
+  return cachedClient;
 }
 
 function toObjectId(id) {
@@ -125,7 +124,7 @@ async function createConversation({
     updatedAt: now
   };
 
-  const result = await database
+  const result = await cachedDb
     .collection("conversations")
     .insertOne(doc);
 
@@ -145,7 +144,7 @@ async function getConversation({
   const oid = toObjectId(conversationId);
   if (!oid) return null;
 
-  return database
+  return cachedDb
     .collection("conversations")
     .findOne({
       _id: oid,
@@ -176,7 +175,7 @@ async function listConversations({
     };
   }
 
-  const conversations = await database
+  const conversations = await cachedDb
     .collection("conversations")
     .find(filter)
     .sort({ pinned: -1, updatedAt: -1 })
@@ -192,7 +191,7 @@ async function listConversations({
     .map(c => toObjectId(c._id))
     .filter(Boolean);
 
-  const counts = await database
+  const counts = await cachedDb
     .collection("messages")
     .aggregate([
       {
@@ -258,7 +257,7 @@ async function updateConversation({
     update.model = changes.model;
   }
 
-  await database
+  await cachedDb
     .collection("conversations")
     .updateOne(
       {
@@ -268,7 +267,7 @@ async function updateConversation({
       { $set: update }
     );
 
-  return database
+  return cachedDb
     .collection("conversations")
     .findOne({
       _id: oid,
@@ -285,14 +284,14 @@ async function deleteConversation({
   const oid = toObjectId(conversationId);
   if (!oid) return false;
 
-  const result = await database
+  const result = await cachedDb
     .collection("conversations")
     .deleteOne({
       _id: oid,
       ownerId: String(ownerId)
     });
 
-  await database
+  await cachedDb
     .collection("messages")
     .deleteMany({
       $or: [
@@ -331,11 +330,11 @@ async function appendMessage({
     createdAt: now
   };
 
-  const result = await database
+  const result = await cachedDb
     .collection("messages")
     .insertOne(doc);
 
-  await database
+  await cachedDb
     .collection("conversations")
     .updateOne(
       {
@@ -363,7 +362,7 @@ async function getMessages({
   const oid = toObjectId(conversationId);
   const cidString = String(conversationId);
 
-  const rows = await database
+  const rows = await cachedDb
     .collection("messages")
     .find({
       ownerId: String(ownerId),
@@ -392,15 +391,15 @@ async function stats(ownerId) {
 
   const [conversations, totalMessages, assistantByProvider] =
     await Promise.all([
-      database
+      cachedDb
         .collection("conversations")
         .countDocuments({ ownerId: owner }),
 
-      database
+      cachedDb
         .collection("messages")
         .countDocuments({ ownerId: owner }),
 
-      database
+      cachedDb
         .collection("messages")
         .aggregate([
           {
