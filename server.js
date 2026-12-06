@@ -334,6 +334,27 @@ app.post("/api/chat/stream", async (req, res) => {
       });
     }
 
+    const normalizedAttachment = normalizeAttachment(attachment);
+    const attachmentContent = normalizedAttachment ? getAttachmentText(normalizedAttachment) : "";
+
+    if (ragReady && normalizedAttachment?.kind === "document" && attachmentContent.trim()) {
+      try {
+        await rag.ingest({
+          ownerId: String(ownerId),
+          title: normalizedAttachment.name || "Attachment",
+          text: attachmentContent,
+          type: "attachment",
+          metadata: {
+            conversationId: String(currentConversationId),
+            mimeType: normalizedAttachment.type
+          }
+        });
+        console.log(`Document indexed to knowledge base: ${normalizedAttachment.name}`);
+      } catch (error) {
+        console.warn("Attachment indexing failed:", error.message);
+      }
+    }
+
     const result = await aiRouter.smartRoute({
       ownerId,
       conversationId: currentConversationId,
@@ -342,7 +363,7 @@ app.post("/api/chat/stream", async (req, res) => {
       model,
       preference: "auto",
       fallback: true,
-      attachment,
+      attachment: normalizedAttachment,
       onChunk: (chunk) => {
         res.write(`data: ${JSON.stringify({ type: 'chunk', text: chunk })}\n\n`);
       }
