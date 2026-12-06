@@ -1,7 +1,7 @@
 const { MongoClient, ObjectId } = require("mongodb");
 
-let cachedClient = global.mongoClient;
-let cachedDb = global.mongoDb;
+let cachedClient = global.mongoClient || null;
+let cachedDb = global.mongoDb || null;
 
 async function connectDatabase() {
   if (cachedClient && cachedDb) {
@@ -35,6 +35,7 @@ async function connectDatabase() {
 
     await database.command({ ping: 1 });
 
+    // Cache globally taaki Vercel par connection reuse ho
     global.mongoClient = client;
     global.mongoDb = database;
 

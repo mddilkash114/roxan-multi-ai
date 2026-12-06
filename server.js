@@ -349,7 +349,23 @@ const aiRouter = createAIRouter({
   dedupeSources
 });
 
-app.get("/api/health", (req, res) => {
+app.get("/api/health", async (req, res) => {
+  let mongoConnected = false;
+
+  try {
+    const client = await db.connectDatabase();
+
+    if (client) {
+      await client.db().command({
+        ping: 1
+      });
+
+      mongoConnected = true;
+    }
+  } catch (error) {
+    console.error("Health MongoDB check failed:", error.message);
+  }
+
   try {
     const brainStatus = aiBrain.getProviderStatus();
 
@@ -357,9 +373,9 @@ app.get("/api/health", (req, res) => {
       provider => provider.configured
     ).length;
 
-    res.json({
-      ok: true,
-      mongo: db.isEnabled(),
+    const status = {
+      ok: mongoConnected,
+      mongo: mongoConnected,
       nlp: {
         ready: nlpReady
       },
@@ -379,11 +395,14 @@ app.get("/api/health", (req, res) => {
         providers: brainStatus,
         usage: getBrainUsage()
       }
-    });
+    };
+
+    res.status(mongoConnected ? 200 : 503).json(status);
   } catch (error) {
     res.status(500).json({
       ok: false,
-      error: error.message
+      error: error.message,
+      mongo: mongoConnected
     });
   }
 });
